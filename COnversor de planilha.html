@@ -1,0 +1,559 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Conversor e Validador de Importação RHiD (76 Colunas)</title>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --card-2: #162032;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --border: #334155;
+      --accent: #38bdf8;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      padding: 20px;
+      line-height: 1.45;
+    }
+
+    .container {
+      max-width: 1180px;
+      margin: 0 auto;
+      display: grid;
+      gap: 18px;
+    }
+
+    header, .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px 20px;
+    }
+
+    header h1 { font-size: 1.25rem; margin-bottom: 4px; }
+    header p { color: var(--muted); font-size: 0.9rem; }
+
+    .dropzone {
+      border: 2px dashed var(--border);
+      background: var(--card-2);
+      border-radius: 10px;
+      padding: 26px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+    }
+
+    .dropzone:hover, .dropzone.dragover {
+      border-color: var(--accent);
+      background: rgba(56, 189, 248, 0.08);
+    }
+
+    .dropzone strong { color: var(--accent); display: block; font-size: 1rem; margin-bottom: 4px; }
+    .dropzone span { color: var(--muted); font-size: 0.85rem; }
+
+    .opcoes-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+      margin-top: 14px;
+    }
+
+    .campo label {
+      display: block;
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+
+    input, select, button {
+      width: 100%;
+      background: var(--card-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 9px 11px;
+      font-size: 0.88rem;
+    }
+
+    button {
+      width: auto;
+      cursor: pointer;
+      font-weight: 600;
+    }
+
+    button.primario {
+      background: var(--accent);
+      color: #082f49;
+      border: none;
+    }
+
+    button.primario:hover { filter: brightness(1.08); }
+    button.secundario:hover { border-color: var(--accent); }
+
+    .arquivo-box {
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+      display: grid;
+      gap: 12px;
+    }
+
+    .arquivo-topo {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .arquivo-titulo { font-weight: 700; font-size: 1rem; }
+    .arquivo-meta { font-size: 0.82rem; color: var(--muted); }
+
+    .alertas { display: grid; gap: 6px; }
+    .alerta {
+      font-size: 0.82rem;
+      padding: 8px 10px;
+      border-radius: 7px;
+      background: rgba(245, 158, 11, 0.14);
+      border-left: 4px solid var(--warn);
+      color: #fde68a;
+    }
+    .alerta.erro {
+      background: rgba(239, 68, 68, 0.15);
+      border-left-color: var(--danger);
+      color: #fecaca;
+    }
+    .alerta.ok {
+      background: rgba(34, 197, 94, 0.14);
+      border-left-color: var(--ok);
+      color: #bbf7d0;
+    }
+
+    .tabela-wrap {
+      overflow-x: auto;
+      max-height: 300px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.8rem;
+      white-space: nowrap;
+    }
+
+    th, td {
+      padding: 7px 10px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+    }
+
+    th {
+      background: #0f172a;
+      color: var(--accent);
+      position: sticky;
+      top: 0;
+    }
+
+    .linha-erro { background: rgba(239, 68, 68, 0.12); }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>Conversor de Planilha de Importação — RHiD</h1>
+      <p>Converte planilhas de clientes (.xlsx, .xls, .csv) para o gabarito oficial de 76 colunas (; | UTF-8) com validação automática.</p>
+    </header>
+
+    <section class="card">
+      <div class="dropzone" id="dropzone">
+        <strong>Clique para selecionar ou arraste as planilhas aqui</strong>
+        <span>Aceita múltiplos arquivos .xlsx, .xls ou .csv (cada planilha gera um CSV separado)</span>
+        <input type="file" id="input-arquivos" accept=".xlsx,.xls,.csv" multiple style="display:none" />
+      </div>
+
+      <div class="opcoes-grid">
+        <div class="campo">
+          <label for="opt-empresa">Sobrescrever Empresa (opcional)</label>
+          <input type="text" id="opt-empresa" placeholder="Deixe vazio para manter a da planilha" />
+        </div>
+        <div class="campo">
+          <label for="opt-horario">Horário de Trabalho padrão (opcional)</label>
+          <input type="text" id="opt-horario" placeholder="Nome exato no RHiD" />
+        </div>
+        <div class="campo">
+          <label for="opt-inicio-horario">Início do Horário (DD/MM/AAAA)</label>
+          <input type="text" id="opt-inicio-horario" placeholder="Ex.: 01/12/2026" />
+        </div>
+        <div class="campo">
+          <label for="opt-perfil">Perfil do Funcionário padrão (opcional)</label>
+          <input type="text" id="opt-perfil" placeholder="Nome exato do perfil no RHiD" />
+        </div>
+      </div>
+
+      <div style="margin-top: 12px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center;">
+        <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 0.85rem; color: var(--muted); cursor: pointer;">
+          <input type="checkbox" id="opt-remover-cnpj-empresa" style="width:auto" />
+          Remover sufixo "CNPJ ..." do nome da Empresa automaticamente
+        </label>
+        <button type="button" class="secundario" id="btn-reprocessar" style="display:none">Reaplicar opções nos arquivos carregados</button>
+      </div>
+    </section>
+
+    <div id="resultados" style="display: grid; gap: 16px;"></div>
+  </div>
+
+  <script>
+    const GABARITO_76 = [
+      "id_funcionario", "CPF", "PIS", "Nome", "Matrícula", "Folha", "CTPS", "Empresa",
+      "Departamento", "Cargo", "Centro de Custo", "Código de Barras do Crachá", "RG",
+      "Telefone", "Ramal", "Email", "Habilitar login através de e-mail",
+      "Habilitar login através de CPF", "Senha para acesso através de CPF", "Endereço",
+      "Bairro", "Cidade", "UF", "CEP", "Data de Admissão", "Nome do Pai", "Nome da Mãe",
+      "Data de Nascimento", "Naturalidade", "Crachá", "Código para Uso no REP",
+      "Senha para Uso no REP", "Administrador do REP", "Ativo",
+      "Gênero (masculino/feminino/outros)",
+      "Estado Civíl (solteiro/casado/divorciado/uniao estavel/separado)", "PIN",
+      "Data de Início do Banco de Horas", "Utiliza Cerca Geográfica",
+      "Pode Trabalhar em Todos os Locais Cadastrados",
+      "Modo Quiosque (1=pin,2=qrcode,3=pin+qrcode)", "Habilita Acesso Mobile",
+      "Habilita Reconhecimento Facial", "Permitir marcação mobile no acesso do funcionário",
+      "Permitir marcação mobile no modo quiosque", "Habilita Marcação Web",
+      "Permite Alterações/Solicitações no Acesso Web", "Foto Obrigatória no Mobile",
+      "Foto Obrigatória na Marcação Web", "Menu Informações Gerais", "Menu Ponto Diário",
+      "Menu Meu Histórico", "Menu Minhas Solicitações", "Menu Modo Quiosque",
+      "Fluxo de Aprovação", "Horário de Trabalho", "Data de Início do Horário de Trabalho",
+      "Perfil do Funcionário", "Fuso Horário", "Menu Visualizar Ponto",
+      "Menu Assinar Ponto", "Menu Espelho Ponto", "Menu Comprovantes", "CNH",
+      "Categoria da CNH", "Vencimento da CNH", "Nome Social", "Data de Demissão",
+      "Observações", "Motivo de demissão", "Permite Lançar Apenas Justificativas",
+      "Telefone de Emergência", "Tipo Sanguineo (A+/A−/B+/B−/AB+/AB−/O+/O−)",
+      "Nacionalidade", "Expirar senha atual", "Menu Documentos"
+    ];
+
+    const norm = (s) =>
+      String(s || "")
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/\s+/g, " ")
+        .trim();
+
+    // Mapeia cabeçalhos normalizados (antigos ou atuais) para o nome exato no gabarito de 76 colunas
+    const MAPA_CABECALHOS = (() => {
+      const m = new Map();
+      for (const col of GABARITO_76) {
+        m.set(norm(col), col);
+      }
+      // Equivalências do modelo antigo (55 colunas) e variações comuns de clientes
+      m.set("data admissao", "Data de Admissão");
+      m.set("admissao", "Data de Admissão");
+      m.set("genero (masculino/feminino)", "Gênero (masculino/feminino/outros)");
+      m.set("genero", "Gênero (masculino/feminino/outros)");
+      m.set("estado civil", "Estado Civíl (solteiro/casado/divorciado/uniao estavel/separado)");
+      m.set("menu modo quioque", "Menu Modo Quiosque");
+      m.set("fluxo de aprovacoes", "Fluxo de Aprovação");
+      m.set("data de inicio no horario de trabalho", "Data de Início do Horário de Trabalho");
+      m.set("data inicio horario", "Data de Início do Horário de Trabalho");
+      m.set("data de nascimento", "Data de Nascimento");
+      m.set("nascimento", "Data de Nascimento");
+      m.set("e-mail", "Email");
+      m.set("celular", "Telefone");
+      return m;
+    })();
+
+    const COLUNAS_DATA = new Set([
+      "Data de Admissão",
+      "Data de Nascimento",
+      "Data de Início do Banco de Horas",
+      "Data de Início do Horário de Trabalho",
+      "Vencimento da CNH",
+      "Data de Demissão"
+    ]);
+
+    let arquivosCarregados = [];
+
+    function formatarData(valor) {
+      if (valor === null || valor === undefined || valor === "") return "";
+      if (typeof valor === "number" && valor > 1000 && valor < 100000) {
+        const d = XLSX.SSF.parse_date_code(valor);
+        if (d && d.y && d.m && d.d) {
+          return `${String(d.d).padStart(2, "0")}/${String(d.m).padStart(2, "0")}/${d.y}`;
+        }
+      }
+      const s = String(valor).trim().split(" ")[0];
+      if (/^\d{4}-\d{2}-\d{2}$/.test(s)) {
+        const [y, m, d] = s.split("-");
+        return `${d}/${m}/${y}`;
+      }
+      if (/^\d{2}\/\d{2}\/\d{4}$/.test(s)) {
+        return s;
+      }
+      return s;
+    }
+
+    function limparDigitos(val, tamanho) {
+      const d = String(val || "").replace(/\D/g, "");
+      if (!d) return "";
+      const preenchido = d.padStart(tamanho, "0");
+      return /^0+$/.test(preenchido) ? "" : preenchido;
+    }
+
+    function limparTexto(val) {
+      return String(val ?? "").replace(/\s+/g, " ").trim();
+    }
+
+    function processarArquivo(arquivoObj) {
+      const wb = XLSX.read(arquivoObj.buffer, { type: "array", raw: true });
+      const primeiraAba = wb.SheetNames[0];
+      const ws = wb.Sheets[primeiraAba];
+      const matriz = XLSX.utils.sheet_to_json(ws, { header: 1, defval: "" });
+
+      // Encontra a linha do cabeçalho procurando "cpf" e "nome"
+      let idxHeader = matriz.findIndex((linha) => {
+        const normLinha = linha.map(norm);
+        return normLinha.includes("cpf") && normLinha.includes("nome");
+      });
+
+      if (idxHeader === -1) {
+        return {
+          nomeOriginal: arquivoObj.name,
+          erroFatal: "Não foi possível localizar a linha de cabeçalho contendo as colunas 'CPF' e 'Nome'."
+        };
+      }
+
+      const cabecalhoOriginal = matriz[idxHeader];
+      const linhasDados = matriz.slice(idxHeader + 1).filter((linha) =>
+        linha.some((cel) => limparTexto(cel) !== "")
+      );
+
+      const empOverride = limparTexto(document.getElementById("opt-empresa").value);
+      const horOverride = limparTexto(document.getElementById("opt-horario").value);
+      const iniHorOverride = limparTexto(document.getElementById("opt-inicio-horario").value);
+      const perfilOverride = limparTexto(document.getElementById("opt-perfil").value);
+      const removerCnpjEmp = document.getElementById("opt-remover-cnpj-empresa").checked;
+
+      const registros = [];
+      const alertas = [];
+      const cpfsVistos = new Map();
+      const pisVistos = new Map();
+
+      linhasDados.forEach((linha, i) => {
+        const numLinhaPlanilha = idxHeader + 2 + i;
+        const reg = {};
+        for (const col of GABARITO_76) reg[col] = "";
+
+        cabecalhoOriginal.forEach((colOrig, colIdx) => {
+          const destino = MAPA_CABECALHOS.get(norm(colOrig));
+          if (!destino) return;
+          const bruto = linha[colIdx];
+          if (COLUNAS_DATA.has(destino)) {
+            reg[destino] = formatarData(bruto);
+          } else {
+            reg[destino] = limparTexto(bruto);
+          }
+        });
+
+        reg["CPF"] = limparDigitos(reg["CPF"], 11);
+        reg["PIS"] = limparDigitos(reg["PIS"], 11);
+        if (reg["CEP"]) reg["CEP"] = limparDigitos(reg["CEP"], 8);
+
+        if (empOverride) {
+          reg["Empresa"] = empOverride;
+        } else if (removerCnpjEmp && reg["Empresa"]) {
+          reg["Empresa"] = reg["Empresa"].replace(/\s*CNPJ\s*[\d./-]+$/i, "").trim();
+        }
+
+        if (horOverride && !reg["Horário de Trabalho"]) reg["Horário de Trabalho"] = horOverride;
+        if (iniHorOverride && !reg["Data de Início do Horário de Trabalho"]) {
+          reg["Data de Início do Horário de Trabalho"] = iniHorOverride;
+        }
+        if (perfilOverride && !reg["Perfil do Funcionário"]) reg["Perfil do Funcionário"] = perfilOverride;
+
+        let temErro = false;
+        if (!reg["CPF"]) {
+          alertas.push({ tipo: "erro", msg: `Linha ${numLinhaPlanilha} (${reg["Nome"] || "sem nome"}): CPF ausente ou inválido.` });
+          temErro = true;
+        } else if (reg["CPF"].length !== 11) {
+          alertas.push({ tipo: "erro", msg: `Linha ${numLinhaPlanilha} (${reg["Nome"]}): CPF '${reg["CPF"]}' não possui 11 dígitos.` });
+          temErro = true;
+        } else if (cpfsVistos.has(reg["CPF"])) {
+          alertas.push({ tipo: "erro", msg: `Linha ${numLinhaPlanilha} (${reg["Nome"]}): CPF ${reg["CPF"]} duplicado (já aparece na linha ${cpfsVistos.get(reg["CPF"])}).` });
+          temErro = true;
+        } else {
+          cpfsVistos.set(reg["CPF"], numLinhaPlanilha);
+        }
+
+        if (!reg["Nome"]) {
+          alertas.push({ tipo: "erro", msg: `Linha ${numLinhaPlanilha}: campo 'Nome' obrigatório está vazio.` });
+          temErro = true;
+        }
+
+        if (reg["PIS"]) {
+          if (pisVistos.has(reg["PIS"])) {
+            alertas.push({ tipo: "erro", msg: `Linha ${numLinhaPlanilha} (${reg["Nome"]}): PIS ${reg["PIS"]} duplicado.` });
+            temErro = true;
+          } else {
+            pisVistos.set(reg["PIS"], numLinhaPlanilha);
+          }
+        }
+
+        if (reg["Horário de Trabalho"] && !reg["Data de Início do Horário de Trabalho"]) {
+          alertas.push({ tipo: "aviso", msg: `Linha ${numLinhaPlanilha} (${reg["Nome"]}): 'Horário de Trabalho' preenchido sem 'Data de Início do Horário de Trabalho'.` });
+        }
+
+        registros.push({ dados: reg, temErro });
+      });
+
+      const baseNome = arquivoObj.name
+        .replace(/\.[^.]+$/, "")
+        .replace(/^Planilha_de_Importa.+?modelo(_\d+)?_/i, "person_");
+      const nomeSaida = `${baseNome}.csv`;
+
+      return {
+        nomeOriginal: arquivoObj.name,
+        nomeSaida,
+        aba: primeiraAba,
+        registros,
+        alertas
+      };
+    }
+
+    function gerarCsvTexto(registros) {
+      const escaparCsv = (v) => {
+        const s = String(v ?? "");
+        if (s.includes(";") || s.includes('"') || s.includes("\n")) {
+          return `"${s.replace(/"/g, '""')}"`;
+        }
+        return s;
+      };
+
+      const linhas = [GABARITO_76.join(";")];
+      for (const item of registros) {
+        linhas.push(GABARITO_76.map((col) => escaparCsv(item.dados[col])).join(";"));
+      }
+      return "\uFEFF" + linhas.join("\r\n");
+    }
+
+    function baixarCsv(nomeArquivo, conteudoCsv) {
+      const blob = new Blob([conteudoCsv], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = nomeArquivo;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function renderizarTudo() {
+      const container = document.getElementById("resultados");
+      container.innerHTML = "";
+      document.getElementById("btn-reprocessar").style.display = arquivosCarregados.length ? "inline-block" : "none";
+
+      arquivosCarregados.forEach((arqObj) => {
+        const res = processarArquivo(arqObj);
+        const box = document.createElement("div");
+        box.className = "arquivo-box";
+
+        if (res.erroFatal) {
+          box.innerHTML = `
+            <div class="arquivo-topo">
+              <div class="arquivo-titulo">${res.nomeOriginal}</div>
+            </div>
+            <div class="alerta erro">${res.erroFatal}</div>
+          `;
+          container.appendChild(box);
+          return;
+        }
+
+        const total = res.registros.length;
+        const qtdErros = res.alertas.filter((a) => a.tipo === "erro").length;
+
+        const alertasHtml = res.alertas.length
+          ? res.alertas
+              .map((a) => `<div class="alerta ${a.tipo === "erro" ? "erro" : ""}">${a.msg}</div>`)
+              .join("")
+          : `<div class="alerta ok">Nenhum erro de obrigatoriedade ou duplicidade encontrado (${total} registros prontos).</div>`;
+
+        const previewCols = ["CPF", "PIS", "Nome", "Empresa", "Cargo", "Data de Admissão", "Horário de Trabalho"];
+        const linhasHtml = res.registros
+          .map((r) => {
+            const tds = previewCols.map((c) => `<td>${r.dados[c] || ""}</td>`).join("");
+            return `<tr class="${r.temErro ? "linha-erro" : ""}">${tds}</tr>`;
+          })
+          .join("");
+
+        box.innerHTML = `
+          <div class="arquivo-topo">
+            <div>
+              <div class="arquivo-titulo">${res.nomeOriginal} &rarr; <span style="color: var(--accent)">${res.nomeSaida}</span></div>
+              <div class="arquivo-meta">Aba lida: ${res.aba} · ${total} funcionário(s) · 76 colunas no padrão RHiD</div>
+            </div>
+            <button type="button" class="primario" data-baixar>
+              ${qtdErros ? `Baixar CSV mesmo assim (${qtdErros} alerta(s))` : "Baixar CSV corrigido"}
+            </button>
+          </div>
+          <div class="alertas">${alertasHtml}</div>
+          <div class="tabela-wrap">
+            <table>
+              <thead><tr>${previewCols.map((c) => `<th>${c}</th>`).join("")}</tr></thead>
+              <tbody>${linhasHtml}</tbody>
+            </table>
+          </div>
+        `;
+
+        box.querySelector("button[data-baixar]").addEventListener("click", () => {
+          baixarCsv(res.nomeSaida, gerarCsvTexto(res.registros));
+        });
+
+        container.appendChild(box);
+      });
+    }
+
+    async function carregarArquivos(fileList) {
+      const novos = [];
+      for (const file of fileList) {
+        const buffer = await file.arrayBuffer();
+        novos.push({ name: file.name, buffer });
+      }
+      arquivosCarregados = novos;
+      renderizarTudo();
+    }
+
+    const dropzone = document.getElementById("dropzone");
+    const inputArquivos = document.getElementById("input-arquivos");
+
+    dropzone.addEventListener("click", () => inputArquivos.click());
+    inputArquivos.addEventListener("change", (e) => {
+      if (e.target.files?.length) carregarArquivos(e.target.files);
+    });
+
+    dropzone.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      dropzone.classList.add("dragover");
+    });
+    dropzone.addEventListener("dragleave", () => dropzone.classList.remove("dragover"));
+    dropzone.addEventListener("drop", (e) => {
+      e.preventDefault();
+      dropzone.classList.remove("dragover");
+      if (e.dataTransfer.files?.length) carregarArquivos(e.dataTransfer.files);
+    });
+
+    document.getElementById("btn-reprocessar").addEventListener("click", renderizarTudo);
+  </script>
+</body>
+</html>
